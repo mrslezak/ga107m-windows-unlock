@@ -11,9 +11,9 @@ try {
   New-Item -ItemType Directory -Path $batchTools -Force | Out-Null
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'new-machine-wizard.cmd') -Destination $batchTools
   @'
-param([string]$Mode, [string]$UsbDriveLetter, [string]$ReportPath,
+param([string]$Mode, [string]$GpuFamily='GA107M', [string]$UsbDriveLetter, [string]$ReportPath,
       [switch]$UsbClearExisting, [switch]$ConfigureHoldTaskNow, [switch]$SkipConfigureHoldPrompt)
-@{ Mode = $Mode; UsbDriveLetter = $UsbDriveLetter; ReportPath = $ReportPath;
+@{ Mode = $Mode; GpuFamily = $GpuFamily; UsbDriveLetter = $UsbDriveLetter; ReportPath = $ReportPath;
    Clear = [bool]$UsbClearExisting; Hold = [bool]$ConfigureHoldTaskNow } |
   ConvertTo-Json | Set-Content -LiteralPath $env:WIZARD_TEST_CAPTURE
 '@ | Set-Content -LiteralPath (Join-Path $batchTools 'new-machine-wizard.ps1')
@@ -34,13 +34,19 @@ param([string]$Mode, [string]$UsbDriveLetter, [string]$ReportPath,
   }
 
   $result = Test-Batch @('1', 'E:', 'Y')
-  Assert-True ($result.Mode -eq 'Step1Probe' -and $result.UsbDriveLetter -eq 'E' -and $result.Clear) 'Step 1 did not pass the USB and clear choices.'
+  Assert-True ($result.Mode -eq 'Step1Probe' -and $result.GpuFamily -eq 'GA107M' -and $result.UsbDriveLetter -eq 'E' -and $result.Clear) 'GA107M Step 1 did not pass the USB and clear choices.'
   $result = Test-Batch @('1', '', '')
-  Assert-True ($result.Mode -eq 'Step1Probe' -and !$result.UsbDriveLetter -and !$result.Clear) 'Step 1 stage-only choice failed.'
+  Assert-True ($result.Mode -eq 'Step1Probe' -and $result.GpuFamily -eq 'GA107M' -and !$result.UsbDriveLetter -and !$result.Clear) 'GA107M Step 1 stage-only choice failed.'
   $result = Test-Batch @('2', 'F', '', 'Y', 'Y')
-  Assert-True ($result.Mode -eq 'Step2Finalize' -and $result.UsbDriveLetter -eq 'F' -and $result.Clear -and $result.Hold) 'Step 2 discovery choices failed.'
+  Assert-True ($result.Mode -eq 'Step2Finalize' -and $result.GpuFamily -eq 'GA107M' -and $result.UsbDriveLetter -eq 'F' -and $result.Clear -and $result.Hold) 'GA107M Step 2 discovery choices failed.'
   $result = Test-Batch @('2', 'G:', 'C:\my report.txt', 'N', 'N')
-  Assert-True ($result.ReportPath -eq 'C:\my report.txt' -and $result.UsbDriveLetter -eq 'G' -and !$result.Clear -and !$result.Hold) 'Step 2 report choices failed.'
+  Assert-True ($result.Mode -eq 'Step2Finalize' -and $result.GpuFamily -eq 'GA107M' -and $result.ReportPath -eq 'C:\my report.txt' -and $result.UsbDriveLetter -eq 'G' -and !$result.Clear -and !$result.Hold) 'GA107M Step 2 report choices failed.'
+  $result = Test-Batch @('3', 'E:', 'Y')
+  Assert-True ($result.Mode -eq 'Step1Probe' -and $result.GpuFamily -eq 'GA104' -and $result.UsbDriveLetter -eq 'E' -and $result.Clear) 'GA104 Step 1 did not pass its family, USB and clear choices.'
+  $result = Test-Batch @('4', 'G:', 'C:\my report.txt', 'N', 'Y')
+  Assert-True ($result.Mode -eq 'Step2Finalize' -and $result.GpuFamily -eq 'GA104' -and $result.ReportPath -eq 'C:\my report.txt' -and $result.UsbDriveLetter -eq 'G' -and $result.Clear) 'GA104 Step 2 did not pass report/family/USB choices.'
+  $result = Test-Batch @('4', '', 'C:\my report.txt', 'N')
+  Assert-True ($result.Mode -eq 'Step2Finalize' -and $result.GpuFamily -eq 'GA104' -and !$result.UsbDriveLetter) 'GA104 stage-only Step 2 failed.'
 
   $fixture = Join-Path $temp 'asset fixture'
   $fixtureTools = Join-Path $fixture 'tools'
@@ -71,7 +77,7 @@ New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 Add-Content -LiteralPath (Join-Path $PSScriptRoot 'builder-runs.txt') -Value 'built'
 '@ | Set-Content -LiteralPath (Join-Path $firmware 'fake-builder.ps1')
   @'
-param([switch]$Probe, [string]$Python, [string]$Clang, [string]$LldLink)
+param([switch]$Probe, [string]$Python, [string]$Clang, [string]$LldLink, [string]$GpuFamily='GA107M')
 if ($Clang -ne 'clang' -or $LldLink -ne 'lld-link' -or !$Python) { throw 'Wizard did not pass the build tools.' }
 $out = Join-Path $PSScriptRoot 'build\probe'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
@@ -93,7 +99,7 @@ Set-Content -LiteralPath (Join-Path $out 'GA107M-PROBE.EFI') -Value 'test'
   Assert-True (Test-Path -LiteralPath (Join-Path $probeStage.FullName 'GA107M-PROBE\ASSETS\test.bin')) 'Probe package is missing its EFI working directory.'
 
   @'
-param([string]$ReportPath, [string]$AssetsDir, [string]$Python, [string]$Clang, [string]$LldLink, [string]$StockProfile,
+param([string]$ReportPath, [string]$AssetsDir, [string]$Python, [string]$Clang, [string]$LldLink, [string]$StockProfile, [string]$GpuFamily='GA107M',
       [string]$StageRoot, [string]$UsbVolumeLabel)
 if ($Clang -ne 'clang' -or $LldLink -ne 'lld-link' -or !$Python) { throw 'Wizard did not pass the build tools.' }
 Set-Content -LiteralPath (Join-Path $PSScriptRoot 'finalized.txt') -Value $AssetsDir
@@ -105,6 +111,8 @@ Set-Content -LiteralPath (Join-Path $PSScriptRoot 'finalized.txt') -Value $Asset
   Assert-True ($LASTEXITCODE -eq 0) "Step 2 asset fixture failed: $output"
   Assert-True (Test-Path -LiteralPath (Join-Path $customAssets 'test.bin')) 'Step 2 did not build assets into the requested directory.'
   Assert-True (Test-Path -LiteralPath (Join-Path $fixtureTools 'finalized.txt')) 'Step 2 did not continue after asset generation.'
+  $output = & $ps -NoProfile -ExecutionPolicy Bypass -File $fixtureWizard -GpuFamily GA104 -Mode Step2Finalize -ReportPath $report -AssetsDir $customAssets -SkipConfigureHoldPrompt 2>&1
+  Assert-True ($LASTEXITCODE -eq 0) "GA104 Step 2 did not reach shared finalizer: $output"
 
   Remove-Item -LiteralPath (Join-Path $fixtureTools 'finalized.txt')
   "@echo off`r`nexit /b 17" | Set-Content -LiteralPath (Join-Path $firmware 'build-assets.cmd')
@@ -118,17 +126,23 @@ Set-Content -LiteralPath (Join-Path $PSScriptRoot 'finalized.txt') -Value $Asset
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'setup-new-machine.ps1') -Destination $fixtureTools -Force
   '@echo off' , 'echo {}> "%~5"' | Set-Content -LiteralPath (Join-Path $fixtureTools 'fake-python.cmd')
   @'
-param([switch]$Probe, [switch]$ExperimentalUnlock, [string]$Profile, [string]$Python, [string]$StockProfile)
-$out = if ($ExperimentalUnlock) { Join-Path $PSScriptRoot "build\experimental\$StockProfile" } else { Join-Path $PSScriptRoot 'build\probe' }
+param([switch]$Probe, [switch]$ExperimentalUnlock, [string]$Profile, [string]$Python, [string]$StockProfile, [string]$GpuFamily='GA107M')
+$exp = if ($GpuFamily -eq 'GA104') { 'ga104-experimental' } else { 'experimental' }
+$probeDir = if ($GpuFamily -eq 'GA104') { 'ga104-probe' } else { 'probe' }
+$out = if ($ExperimentalUnlock) { Join-Path $PSScriptRoot "build\$exp\$StockProfile" } else { Join-Path $PSScriptRoot "build\$probeDir" }
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $out 'build-manifest.json') -Value '{}'
-if ($ExperimentalUnlock) { Set-Content -LiteralPath (Join-Path $out "GA107M-EXPERIMENTAL-$StockProfile.EFI") -Value 'test' }
+if ($ExperimentalUnlock) { Set-Content -LiteralPath (Join-Path $out "$GpuFamily-EXPERIMENTAL-$StockProfile.EFI") -Value 'test' }
 '@ | Set-Content -LiteralPath (Join-Path $unlock 'build.ps1')
   foreach ($file in @('hold_gpu_cuda.py','setup-hold-task-at-boot.ps1')) { Set-Content -LiteralPath (Join-Path $fixtureTools $file) -Value 'fixture' }
   $finalStage = Join-Path $temp 'final-stage'
   $output = & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixtureTools 'setup-new-machine.ps1') -ReportPath $report -AssetsDir $customAssets -Python (Join-Path $fixtureTools 'fake-python.cmd') -StageRoot $finalStage 2>&1
   Assert-True ($LASTEXITCODE -eq 0) "Final package fixture failed: $output"
   Assert-True (Test-Path -LiteralPath (Join-Path $finalStage 'GA107M-UNLOCK\ASSETS\test.bin')) 'Final package is missing the EFI working directory and assets.'
+  $ga104Stage = Join-Path $temp 'ga104-final-stage'
+  $output = & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixtureTools 'setup-new-machine.ps1') -GpuFamily GA104 -ReportPath $report -AssetsDir $customAssets -Python (Join-Path $fixtureTools 'fake-python.cmd') -StageRoot $ga104Stage 2>&1
+  Assert-True ($LASTEXITCODE -eq 0) "GA104 shared final package fixture failed: $output"
+  Assert-True (Test-Path -LiteralPath (Join-Path $ga104Stage 'GA104-UNLOCK\ASSETS\test.bin')) 'GA104 final package missing runtime asset directory.'
 
   $source = Join-Path $temp 'source [literal]'
   $dest = Join-Path $temp 'mock-drive'
@@ -149,6 +163,13 @@ if ($ExperimentalUnlock) { Set-Content -LiteralPath (Join-Path $out "GA107M-EXPE
     Assert-True (Test-Path -LiteralPath (Join-Path $dest 'GA107M-PROBE\ASSETS\test.bin')) 'USB writer did not copy the probe assets.'
     & (Join-Path $PSScriptRoot 'write-usb-fat32.ps1') -DriveLetter $drive -SourceDir $finalStage | Out-Null
     Assert-True (Test-Path -LiteralPath (Join-Path $dest 'GA107M-UNLOCK\ASSETS\test.bin')) 'USB writer did not copy the final assets.'
+    & (Join-Path $PSScriptRoot 'write-usb-fat32.ps1') -DriveLetter $drive -SourceDir $ga104Stage | Out-Null
+    Assert-True (Test-Path -LiteralPath (Join-Path $dest 'GA104-UNLOCK\ASSETS\test.bin')) 'USB writer did not copy GA104 final assets.'
+    $discovery = Join-Path $temp 'discovery-stage'
+    New-Item -ItemType Directory -Path (Join-Path $discovery 'EFI\BOOT'),(Join-Path $discovery 'GA104-DISCOVERY') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $discovery 'EFI\BOOT\BOOTX64.EFI') -Value 'discovery'
+    & (Join-Path $PSScriptRoot 'write-usb-fat32.ps1') -DriveLetter $drive -SourceDir $discovery | Out-Null
+    Assert-True (Test-Path -LiteralPath (Join-Path $dest 'GA104-DISCOVERY') -PathType Container) 'USB writer did not copy the GA104 discovery directory.'
     $global:WizardTestFilesystem = 'NTFS'
     $failed = $false
     try { & (Join-Path $PSScriptRoot 'write-usb-fat32.ps1') -DriveLetter $drive -SourceDir $source -ClearExisting | Out-Null }

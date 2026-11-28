@@ -53,6 +53,10 @@ class MakeProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_profile(self.write_report(report))
 
+    def test_actual_formatter_zero_status(self):
+        profile = parse_profile(self.write_report(REPORT_OK.replace("status=0x0", "status=0")))
+        self.assertEqual(profile["igpu"]["id"], "0x9a498086")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -63,6 +63,19 @@
 #ifndef GU_BAR0_BASE
 #define GU_BAR0_BASE 0x52000000ULL /* observed RUN00 base; length-pinned, base latched per boot */
 #endif
+/* External machine profiles pin PCI locations; legacy builds retain defaults. */
+#ifndef GU_GPU_SEGMENT
+#define GU_GPU_SEGMENT 0U
+#define GU_GPU_BUS 1U
+#define GU_GPU_DEVICE 0U
+#define GU_GPU_FUNCTION 0U
+#endif
+#ifndef GU_IGPU_SEGMENT
+#define GU_IGPU_SEGMENT 0U
+#define GU_IGPU_BUS 0U
+#define GU_IGPU_DEVICE 2U
+#define GU_IGPU_FUNCTION 0U
+#endif
 #ifndef GU_DEVICE_MEMORY_SIZE
 #define GU_DEVICE_MEMORY_SIZE 0x1000U
 #endif

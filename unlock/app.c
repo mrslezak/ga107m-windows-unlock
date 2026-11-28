@@ -89,7 +89,8 @@ static BOOLEAN DisplayCheck(VOID) {
     }
     UINT32 id=0,sub=0;UINTN s,b,d,f;
     if(!GopPciParent(path,&id,&sub,&s,&b,&d,&f)){GuLog("GOP[%u] PCI parent unresolved\n",(unsigned)i);other++;continue;}
-    if(id==GU_IGPU_ID && sub==GU_IGPU_SUBSYSTEM && !s && b==0 && d==2 && !f) {
+     if(id==GU_IGPU_ID && sub==GU_IGPU_SUBSYSTEM && s==GU_IGPU_SEGMENT &&
+       b==GU_IGPU_BUS && d==GU_IGPU_DEVICE && f==GU_IGPU_FUNCTION) {
       if(!mode->FrameBufferBase || !mode->FrameBufferSize){GuLog("GOP[%u] iGPU GOP without framebuffer\n",(unsigned)i);other++;continue;}
       physical[intel]=mode;intel++;
     } else if(id==GU_BOARD_ID) {
@@ -211,7 +212,11 @@ static EFI_STATUS ConfigCheck(BOOLEAN Save) {
   }
   if(!valid)return EFI_UNSUPPORTED;
   for(UINTN i=0;i<64;i++) {
-    if(i==32)continue;
+    /* DEVSTS is hardware status, not configuration. Its offset follows PCIe. */
+    if(i==(UINTN)(caps.pcie+8)/4) {
+      if((config[i]&0xffffU)!=(InitialConfig[i]&0xffffU))return EFI_NOT_READY;
+      continue;
+    }
     if(config[i]!=InitialConfig[i]){
       GuLog("config drift at dword %u: latched=%#x now=%#x\n",
         (unsigned)i,InitialConfig[i],config[i]);
@@ -302,7 +307,17 @@ static EFI_STATUS EnableDecode(VOID) {
   status=ReadConfig(current);if(EFI_ERROR(status))return status;
   UINT16 cmd=CmdWord(current);
   GuLog("decode-enable intent: command=%#x mem_bit=%u\n",cmd,cmd&GU_CMD_MEM?1:0);
-  if(cmd&GU_CMD_MEM){GuLogText("decode already enabled\n");return EFI_SUCCESS;}
+  if(cmd&GU_CMD_MEM){GuLogText("decode already enabled\n");ConfigLog(current);return EFI_SUCCESS;}
+#ifdef GU_PROFILE_GA104
+  UINT32 normalized[64];GU_CAPS decode_caps;
+  memcpy(normalized,current,sizeof(normalized));normalized[1]|=GU_CMD_MEM;
+  /* Structural validation before any decode write. Probe discovers the BDF;
+     the profile-derived BDF is enforced by the experimental build. */
+  if(!GuCheckConfig(normalized,GU_GPU_SEGMENT,GU_GPU_BUS,GU_GPU_DEVICE,GU_GPU_FUNCTION,&decode_caps))return EFI_UNSUPPORTED;
+  UINTN devsts=(decode_caps.pcie+8U)/4U;
+#else
+  UINTN devsts=32U;
+#endif
   if(!Gu.pci->Attributes)return EFI_UNSUPPORTED;
   UINT64 supported=0,attributes=0;
   status=Gu.pci->Attributes(Gu.pci,EfiPciIoAttributeOperationSupported,0,&supported);
@@ -328,22 +343,23 @@ static EFI_STATUS EnableDecode(VOID) {
    * Unsupported Request Detected) the moment decode turned on - read-only
    * status bits the device raises itself. DEVCNTL itself must not change. */
   for(UINTN i=0;i<64;i++) {
-    if(i==1||i==32)continue;
+    if(i==1||i==devsts)continue;
     if(after[i]!=InitialConfig[i]){GuLog("decode side effect at dword %u: saved=%#x now=%#x\n",
       (unsigned)i,InitialConfig[i],after[i]);return EFI_DEVICE_ERROR;}
   }
-  if((after[32]^InitialConfig[32])&0xffffU){
+  if((after[devsts]^InitialConfig[devsts])&0xffffU){
     GuLog("decode changed DEVCNTL: saved=%#x now=%#x\n",
-      InitialConfig[32]&0xffff,after[32]&0xffff);return EFI_DEVICE_ERROR;
+      InitialConfig[devsts]&0xffff,after[devsts]&0xffff);return EFI_DEVICE_ERROR;
   }
-  if((after[32]^InitialConfig[32])>>16)
+  if((after[devsts]^InitialConfig[devsts])>>16)
     GuLog("DEVSTS delta observed (hardware status): saved=%#x now=%#x\n",
-      (InitialConfig[32]>>16)&0xffff,(after[32]>>16)&0xffff);
+      (InitialConfig[devsts]>>16)&0xffff,(after[devsts]>>16)&0xffff);
   if((((InitialConfig[1]&0xffff)^after_cmd)&~GU_CMD_MEM)){
     GuLog("decode changed command bits beyond MEM: saved=%#x now=%#x\n",
       InitialConfig[1]&0xffff,after_cmd);return EFI_DEVICE_ERROR;
   }
   memcpy(InitialConfig,after,sizeof(InitialConfig));
+  ConfigLog(after);
   return EFI_SUCCESS;
 }
 #endif
@@ -444,6 +460,10 @@ static EFI_STATUS ColdCheck(VOID) {
   GuLog("cold observed: profile=%s chip=%#x memory=%#x SS0=%#x SS1=%#x\n",
     GU_STOCK_PROFILE_NAME,chip,memory,ss0,ss1);
   if(Gu.fault)return EFI_DEVICE_ERROR;
+#ifdef GU_PROFILE_GA104
+  /* GA104 profiles use this machine's measured selectors, never another card's. */
+  if(ss0!=GU_EXPECTED_ENTRY_SS0 || ss1!=GU_EXPECTED_ENTRY_SS1)return EFI_NOT_READY;
+#endif
   if(chip!=GU_EXPECTED_CHIP || memory!=GU_DEVICE_MEMORY_SIZE ||
      gpu_unlock_gfw_assess(&s) || s.plm!=GU_EXPECTED_GFW_PLM || s.boot!=GU_EXPECTED_GFW_BOOT ||
      s.cpuctl!=GU_EXPECTED_GFW_CPUCTL || hi!=GU_EXPECTED_WPR2_HI || plm!=GU_EXPECTED_FEAT_PLM ||
@@ -525,7 +545,7 @@ static EFI_STATUS Arm(VOID) {
   if(!Gu.profile_verified || Gu.fault || !Gu.display_ok)return EFI_ACCESS_DENIED;
   if(!Table->ConIn || !Table->ConIn->Reset || !Table->ConIn->ReadKeyStroke)return EFI_UNSUPPORTED;
   EFI_STATUS status=Table->ConIn->Reset(Table->ConIn,FALSE);if(EFI_ERROR(status))return status;
-  GuLog("EXPERIMENTAL MANUAL UNLOCK: profile=%s exact GA107M RTX 3050 Ti 4GB / Intel display / verified PROM and assets.\n",GU_STOCK_PROFILE_NAME);
+  GuLog("EXPERIMENTAL MANUAL UNLOCK: profile=%s PCI=%#x subsystem=%#x memory_MB=%#x / Intel display / verified PROM and assets.\n",GU_STOCK_PROFILE_NAME,GU_BOARD_ID,GU_BOARD_SUBSYSTEM,GU_DEVICE_MEMORY_SIZE);
   if(PendingOwner.agent)GuLogText("U will release the RTX firmware driver, restore verified access settings if needed, then recheck and attempt once.\n");
   GuLogText("Press U to attempt once; Esc or 30-second timeout cancels.\n");
   if(!GuLogReady())return EFI_DEVICE_ERROR;

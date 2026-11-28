@@ -1,4 +1,4 @@
-# GA107M Windows GPU Unlock (RTX 3050 / 3050 Ti Laptop)
+# Windows GPU Unlock (GA107M and experimental GA104 hybrid workflow)
 
 Quickstart (recommended):
 
@@ -8,6 +8,35 @@ Quickstart (recommended):
    `GA107M-PROBE\RUNnn\REPORT.TXT` from the USB and check its final status.
 4. Run the wizard again and choose **Step 2** to build/write final USB.
 5. After Windows boot, set up the SYSTEM hold task (recommended below).
+
+### GA104 RTX 3080 Laptop: same two-step wizard
+
+For PCI **10de:249c**, subsystem **22e117aa**, with the EFI display driven
+by an independent Intel iGPU:
+
+1. Run `tools\new-machine-wizard.cmd`, choose **3 — GA104 Step 1**, and
+   stage/write the probe USB. Boot it once with Secure Boot disabled.
+2. Collect `GA104-PROBE\RUNnn\REPORT.TXT`. The probe enables only PCI MEM
+   decode if needed; it does not execute firmware or write SS0/SS1.
+3. Run the wizard again, choose **4 — GA104 Step 2**, and provide that report
+   (or the USB letter for report discovery).
+4. Step 2 extracts machine values into a profile, builds the shared unlock
+   application, and copies the **same verified `.bin` files as GA107M** into
+   `GA104-UNLOCK\ASSETS`. Missing/invalid assets are built automatically.
+5. Boot the final USB, press **U** only when prompted, then select Windows
+   Boot Manager **without a reset/reboot**. Follow the staged post-boot hold
+   instructions. If the payload says **STOP**, physically power off instead.
+
+**Rerun option 3 if you previously used GA104 discovery:** the old
+`GA104-DISCOVERY\REPORTnn.TXT` is observational and lacks the full config and
+FWSEC fields required by Step 2. It is deliberately rejected, not treated as
+authorization. No manual transcription or reference-laptop constants are used.
+
+This is an implemented, software-tested **experimental** workflow, not a
+hardware-success claim for this Lenovo card. Discrete/NVIDIA-driven EFI
+displays are not supported by this Intel-hybrid path. Live mismatches reject
+the transaction; hardware validation and Windows persistence remain pending.
+See [docs/GA104.en.md](docs/GA104.en.md) for exact pins, package layout and tests.
 
 The wizard uses the repository's `assets` folder. If required firmware assets
 are missing or invalid, it automatically runs `tools\firmware\build-assets.cmd`

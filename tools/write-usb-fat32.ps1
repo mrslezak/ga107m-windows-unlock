@@ -28,9 +28,9 @@ function Assert-SourceTree([string]$Root) {
   if (!(Test-Path -LiteralPath $efi)) {
     throw "Source tree missing EFI payload: $efi"
   }
-  $assetDirs = @('GA107M-PROBE/ASSETS','GA107M-UNLOCK/ASSETS','RTX3090-UNLOCK/ASSETS')
+  $assetDirs = @('GA107M-PROBE/ASSETS','GA107M-UNLOCK/ASSETS','GA104-PROBE/ASSETS','GA104-UNLOCK/ASSETS','RTX3090-UNLOCK/ASSETS')
   $found = @($assetDirs | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Container })
-  if ($found.Count -eq 0) {
+  if ($found.Count -eq 0 -and !(Test-Path -LiteralPath (Join-Path $Root 'GA104-DISCOVERY') -PathType Container)) {
     throw "Source tree missing an expected firmware assets folder: $($assetDirs -join ', ')"
   }
 }
@@ -83,6 +83,10 @@ if (!(Test-Path -LiteralPath $bootx64)) {
 }
 if ((Get-FileHash -LiteralPath $bootx64 -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath (Join-Path $src 'EFI/BOOT/BOOTX64.EFI') -Algorithm SHA256).Hash) {
   throw 'Copy verification failed: BOOTX64.EFI differs from the staged payload.'
+}
+if ((Test-Path -LiteralPath (Join-Path $src 'GA104-DISCOVERY') -PathType Container) -and
+    !(Test-Path -LiteralPath (Join-Path $destRoot 'GA104-DISCOVERY') -PathType Container)) {
+  throw 'Copy verification failed: GA104 discovery directory is missing on target USB.'
 }
 
 "USB staging complete on $drive`:"

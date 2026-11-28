@@ -71,7 +71,13 @@ EFI_STATUS GuIoOpen(EFI_HANDLE Image,EFI_SYSTEM_TABLE *St) {
   status=Table->BootServices->HandleProtocol(loaded->DeviceHandle,&FsGuid,(VOID **)&fs);
   if(EFI_ERROR(status) || !fs)return EFI_UNSUPPORTED;
   status=fs->OpenVolume(fs,&Root);if(EFI_ERROR(status) || !Root)return EFI_DEVICE_ERROR;
-#if defined(GU_EXPERIMENTAL_3090)
+#if defined(GU_PROFILE_GA104) && defined(GU_EXPERIMENTAL_3090)
+  status=Root->Open(Root,&Parent,L"\\GA104-UNLOCK",EFI_FILE_MODE_READ|EFI_FILE_MODE_WRITE,0);
+#elif defined(GU_PROFILE_GA104) && defined(GU_PROBE_DECODE)
+  status=Root->Open(Root,&Parent,L"\\GA104-PROBE",EFI_FILE_MODE_READ|EFI_FILE_MODE_WRITE,0);
+#elif defined(GU_PROFILE_GA104)
+  status=Root->Open(Root,&Parent,L"\\GA104-PREFLIGHT",EFI_FILE_MODE_READ|EFI_FILE_MODE_WRITE,0);
+#elif defined(GU_EXPERIMENTAL_3090)
   status=Root->Open(Root,&Parent,L"\\GA107M-UNLOCK",EFI_FILE_MODE_READ|EFI_FILE_MODE_WRITE,0);
 #elif defined(GU_PROBE_DECODE)
   status=Root->Open(Root,&Parent,L"\\GA107M-PROBE",EFI_FILE_MODE_READ|EFI_FILE_MODE_WRITE,0);

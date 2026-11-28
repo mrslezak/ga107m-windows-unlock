@@ -11,7 +11,8 @@ param(
   [string]$UsbVolumeLabel = 'GPU-UNLOCK',
   [string]$UsbConfirmErase = '',
   [switch]$ConfigureHoldTaskNow,
-  [switch]$SkipConfigureHoldPrompt
+  [switch]$SkipConfigureHoldPrompt,
+  [ValidateSet('GA107M','GA104')][string]$GpuFamily = 'GA107M'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -181,15 +182,16 @@ try {
   if ($Mode -eq 'Step1Probe') {
     Ensure-AssetsReady -AssetSource $assets -SpecPath $assetSpec -PythonExe $Python
 
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -Probe -Python $Python -Clang $dependencies.Clang -LldLink $dependencies.LldLink
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -GpuFamily $GpuFamily -Probe -Python $Python -Clang $dependencies.Clang -LldLink $dependencies.LldLink
     if ($LASTEXITCODE -ne 0) { throw 'Probe build failed' }
 
-    $probeEfi = Join-Path $repo 'unlock/build/probe/GA107M-PROBE.EFI'
+    $buildProbe = if ($GpuFamily -eq 'GA104') { 'ga104-probe' } else { 'probe' }
+    $probeEfi = Join-Path $repo "unlock/build/$buildProbe/$GpuFamily-PROBE.EFI"
     if (!(Test-Path -LiteralPath $probeEfi)) { throw "Expected probe EFI not found: $probeEfi" }
 
-    $stageRoot = Join-Path $repo "staging/wizard-step1-probe-$stamp"
+    $stageRoot = Join-Path $repo "staging/wizard-step1-$GpuFamily-probe-$stamp"
     $bootDir = Join-Path $stageRoot 'EFI/BOOT'
-    $assetOut = Join-Path $stageRoot 'GA107M-PROBE/ASSETS'
+    $assetOut = Join-Path $stageRoot "$GpuFamily-PROBE/ASSETS"
     $guideOut = Join-Path $stageRoot 'GUIDANCE'
     New-Item -ItemType Directory -Path $bootDir,$guideOut -Force | Out-Null
 
@@ -202,10 +204,10 @@ STEP 1 (PROBE) READY
 What to do now:
 1. Boot this USB from BIOS/UEFI with Secure Boot disabled.
 2. The probe starts directly and returns to firmware after completing or failing.
-3. Check GA107M-PROBE\RUNnn\REPORT.TXT on the USB for the result.
+3. Check $GpuFamily-PROBE\RUNnn\REPORT.TXT on the USB for the result.
 4. Return to Windows and run Step 2:
    tools\new-machine-wizard.cmd
-  Choose option 2 (it can auto-discover REPORT.TXT from your USB drive).
+  Choose the $GpuFamily Step 2 option (it can auto-discover REPORT.TXT from your USB drive).
 
 Note:
 - This step only captures machine parameters. It does not perform the final unlock image build.
@@ -226,6 +228,7 @@ Note:
   $args = @(
     '-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $PSScriptRoot 'setup-new-machine.ps1'),
     '-ReportPath',$report,
+    '-GpuFamily',$GpuFamily,
     '-AssetsDir',$assets,
     '-Python',$Python,
     '-Clang',$dependencies.Clang,

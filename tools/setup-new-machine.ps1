@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory=$true)][string]$ReportPath,
   [Parameter(Mandatory=$true)][string]$AssetsDir,
+  [ValidateSet('GA107M','GA104')][string]$GpuFamily = 'GA107M',
   [string]$Python = 'python',
   [string]$Clang = 'clang',
   [string]$LldLink = 'lld-link',
@@ -28,24 +29,26 @@ $profilePath = Join-Path $profilesDir ('profile-' + (Get-Date -Format 'yyyyMMdd-
 
 Push-Location -LiteralPath $repo
 try {
-  & $Python (Join-Path $PSScriptRoot 'make_profile.py') --report $report --output $profilePath
+  & $Python (Join-Path $PSScriptRoot 'make_profile.py') --report $report --output $profilePath --gpu-family $GpuFamily
   if ($LASTEXITCODE -ne 0) { throw 'make_profile.py failed' }
 
   $toolArgs = @()
   if ($PSBoundParameters.ContainsKey('Clang')) { $toolArgs += @('-Clang',$Clang) }
   if ($PSBoundParameters.ContainsKey('LldLink')) { $toolArgs += @('-LldLink',$LldLink) }
-  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -Probe -Profile $profilePath -Python $Python @toolArgs
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -GpuFamily $GpuFamily -Probe -Profile $profilePath -Python $Python @toolArgs
   if ($LASTEXITCODE -ne 0) { throw 'Probe build failed' }
 
-  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -ExperimentalUnlock -StockProfile $StockProfile -Profile $profilePath -Python $Python @toolArgs
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -GpuFamily $GpuFamily -ExperimentalUnlock -StockProfile $StockProfile -Profile $profilePath -Python $Python @toolArgs
   if ($LASTEXITCODE -ne 0) { throw 'Experimental build failed' }
 
-  $efiSrc = Join-Path $repo "unlock/build/experimental/$StockProfile/GA107M-EXPERIMENTAL-$StockProfile.EFI"
+  $experimentalDir = if ($GpuFamily -eq 'GA104') { 'ga104-experimental' } else { 'experimental' }
+  $probeDir = if ($GpuFamily -eq 'GA104') { 'ga104-probe' } else { 'probe' }
+  $efiSrc = Join-Path $repo "unlock/build/$experimentalDir/$StockProfile/$GpuFamily-EXPERIMENTAL-$StockProfile.EFI"
   if (!(Test-Path -LiteralPath $efiSrc)) { throw "Expected EFI not found: $efiSrc" }
 
   if (Test-Path -LiteralPath $StageRoot) { throw "StageRoot already exists: $StageRoot" }
   $bootDir = Join-Path $StageRoot 'EFI/BOOT'
-  $assetOut = Join-Path $StageRoot 'GA107M-UNLOCK/ASSETS'
+  $assetOut = Join-Path $StageRoot "$GpuFamily-UNLOCK/ASSETS"
   $windowsOut = Join-Path $StageRoot 'WINDOWS-AFTER-BOOT'
   New-Item -ItemType Directory -Path $bootDir,$assetOut,$windowsOut -Force | Out-Null
   Copy-Item -LiteralPath $efiSrc -Destination (Join-Path $bootDir 'BOOTX64.EFI') -Force
@@ -64,8 +67,9 @@ try {
   Copy-Item -LiteralPath $profilePath -Destination (Join-Path $windowsOut 'machine-profile.json') -Force
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'hold_gpu_cuda.py') -Destination (Join-Path $windowsOut 'hold_gpu_cuda.py') -Force
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'setup-hold-task-at-boot.ps1') -Destination (Join-Path $windowsOut 'setup-hold-task-at-boot.ps1') -Force
-  Copy-Item -LiteralPath (Join-Path $repo "unlock/build/probe/build-manifest.json") -Destination (Join-Path $windowsOut 'probe-build-manifest.json') -Force
-  Copy-Item -LiteralPath (Join-Path $repo "unlock/build/experimental/$StockProfile/build-manifest.json") -Destination (Join-Path $windowsOut 'experimental-build-manifest.json') -Force
+  Copy-Item -LiteralPath $report -Destination (Join-Path $windowsOut 'source-report.txt') -Force
+  Copy-Item -LiteralPath (Join-Path $repo "unlock/build/$probeDir/build-manifest.json") -Destination (Join-Path $windowsOut 'probe-build-manifest.json') -Force
+  Copy-Item -LiteralPath (Join-Path $repo "unlock/build/$experimentalDir/$StockProfile/build-manifest.json") -Destination (Join-Path $windowsOut 'experimental-build-manifest.json') -Force
 
   $postBoot = @"
 AFTER BOOTING FROM THIS USB
@@ -114,7 +118,7 @@ Manual steps still required:
 
 Package paths:
 - EFI image: EFI\BOOT\BOOTX64.EFI
-- Firmware assets: GA107M-UNLOCK\ASSETS\
+- Firmware assets: $GpuFamily-UNLOCK\ASSETS\
 - Post-boot helper files: WINDOWS-AFTER-BOOT\
 
 $usbSummary
