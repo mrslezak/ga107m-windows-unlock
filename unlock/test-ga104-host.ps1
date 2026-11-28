@@ -18,6 +18,7 @@ try {
     @{Name='adaptive-target';Sources=@('tests/test_adaptive_target.c','checks.c');Defines=@('-D__KERNEL__','-DGU_UEFI_PORT','-DGU_PROFILE_GA104','-DGU_DISCOVER_NVIDIA','-DGU_PROBE_DECODE')},
     @{Name='ga104-config';Sources=@('tests/test_ga104_config.c','checks.c');Defines=@('-DGU_BOARD_ID=0x249c10deU','-DGU_BOARD_SUBSYSTEM=0x22e117aaU','-DGU_GPU_SEGMENT=0U','-DGU_GPU_BUS=3U','-DGU_GPU_DEVICE=0U','-DGU_GPU_FUNCTION=0U')},
     @{Name='ga104-cold';Sources=@('tests/test_ga104_cold.c','vendor/gfw_eval.c');Defines=@('-D__KERNEL__','-DGU_UEFI_PORT','-DGU_EXPERIMENTAL_3090','-DGU_ENTRY_LATCHED_SS1_FULL','-DGU_PROFILE_GA104','-DGU_EXPECTED_CHIP=0xb74000a1U','-DGU_DEVICE_MEMORY_SIZE=0x4000U','-DGU_EXPECTED_ENTRY_SS0=0x61014100U','-DGU_EXPECTED_ENTRY_SS1=6U')},
+    @{Name='ga104-cold-reported';Sources=@('tests/test_ga104_cold.c','vendor/gfw_eval.c');Defines=@('-D__KERNEL__','-DGU_UEFI_PORT','-DGU_EXPERIMENTAL_3090','-DGU_ENTRY_LATCHED_SS1_FULL','-DGU_PROFILE_GA104','-DGU_EXPECTED_CHIP=0xb74000a1U','-DGU_DEVICE_MEMORY_SIZE=0x4000U','-DGU_EXPECTED_ENTRY_SS0=0x01434040U','-DGU_EXPECTED_ENTRY_SS1=7U')},
     @{Name='preflight-lock';Sources=@('tests/test_preflight_lock.c','port.c');Defines=@()},
     @{Name='ss1-full-lock';Sources=@('tests/test_profile_lock.c','port.c');Defines=@('-DGU_EXPERIMENTAL_3090','-DGU_ENTRY_LATCHED_SS1_FULL')},
     @{Name='ss1-preserve-lock';Sources=@('tests/test_profile_lock.c','port.c');Defines=@('-DGU_EXPERIMENTAL_3090','-DGU_ENTRY_LATCHED_SS1_PRESERVE')}
@@ -42,4 +43,6 @@ try {
   }
   Write-Host 'Compile-time discovery/write-mode incompatibility guards passed.'
   Write-Host 'GA104 config and shared one-shot selector/write-lock host tests passed. No hardware accessed.'
+  # Expected negative compiler checks must not leak a failure exit code.
+  $global:LASTEXITCODE=0
 }finally{Pop-Location}

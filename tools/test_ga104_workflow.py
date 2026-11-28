@@ -53,6 +53,19 @@ class Ga104WorkflowTests(unittest.TestCase):
         self.assertEqual(profile["cold_pins"]["ss1"], "0x6")
         self.assertFalse(profile["hardware_validated"])
 
+    def test_reported_selectors_are_not_rewritten(self):
+        text = report_fixture().replace("ss0=0x61014100 ss1=0x6", "ss0=0x1434040 ss1=0x7")
+        self.report.write_text(text, encoding="utf-8")
+        profile = parse_profile(self.report, "GA104")
+        self.assertEqual(profile["cold_pins"]["ss0"], "0x1434040")
+        self.assertEqual(profile["cold_pins"]["ss1"], "0x7")
+
+    @unittest.skipUnless(os.environ.get("GA104_BUILD_TESTS") == "1", "real EFI integration opt-in")
+    def test_real_reported_selector_wizard_build(self):
+        text = report_fixture().replace("ss0=0x61014100 ss1=0x6", "ss0=0x1434040 ss1=0x7")
+        self.report.write_text(text, encoding="utf-8")
+        self.test_real_wizard_build()
+
     def test_refusals(self):
         cases = [
             ("249c10de", "46888086"), ("22e117aa", "ffffffff"),
@@ -126,10 +139,23 @@ class Ga104WorkflowTests(unittest.TestCase):
         self.assertIn("-DGU_BOARD_SUBSYSTEM=" + expected_profile["board"]["subsystem"] + "U", defines)
         self.assertNotIn("-DGU_DISCOVER_NVIDIA", defines)
         for expected in ("-DGU_GPU_BUS=3U", "-DGU_IGPU_ID=0x46888086U",
-                         "-DGU_EXPECTED_CONFIG_CAP_OFFSET=72", "-DGU_EXPECTED_ENTRY_SS1=0x6U",
+                         "-DGU_EXPECTED_CONFIG_CAP_OFFSET=72",
                          "-DGU_EXPECTED_CHIP=0xb74000a1u"):
             self.assertIn(expected, defines)
         import hashlib
+        post = stage / "WINDOWS-AFTER-BOOT"
+        actual_profile = json.loads((post / "machine-profile.json").read_text(encoding="utf-8-sig"))
+        # PowerShell resolves Windows 8.3 paths to their long spelling.
+        self.assertTrue(Path(actual_profile["report_path"]).samefile(self.report))
+        self.assertEqual({k: v for k, v in actual_profile.items() if k != "report_path"},
+                 {k: v for k, v in expected_profile.items() if k != "report_path"})
+        self.assertEqual((post / "source-report.txt").read_bytes(), self.report.read_bytes())
+        self.assertEqual(manifest["ProfileSha256"].lower(), hashlib.sha256((post / "machine-profile.json").read_bytes()).hexdigest())
+        self.assertEqual(manifest["EfiSha256"].lower(), hashlib.sha256((stage / "EFI/BOOT/BOOTX64.EFI").read_bytes()).hexdigest())
+        probe_manifest = json.loads((post / "probe-build-manifest.json").read_text(encoding="utf-8-sig"))
+        for built in (manifest, probe_manifest):
+            for selector in ("ss0", "ss1"):
+                self.assertIn("-DGU_EXPECTED_ENTRY_" + selector.upper() + "=" + expected_profile["cold_pins"][selector] + "U", built["Defines"])
         for asset in json.loads((ROOT / "unlock/assets.json").read_text()):
             path = stage / "GA104-UNLOCK/ASSETS" / asset["Name"]
             self.assertEqual(path.stat().st_size, asset["Bytes"])

@@ -125,6 +125,8 @@ try {
   CanArm=[bool]$ExperimentalUnlock;Defines=$defines;ManualConfirmation='U once; Esc or 30-second timeout cancels';
   StockProfile=$(if($ExperimentalUnlock){$StockProfile}else{$null});ColdChipExpected='from GU_EXPECTED_CHIP (pinned from preflight REPORT)';ColdSS0Expected=$(if($StockProfile -like 'entryLatchedSs1*'){'first fully validated cold entry; immutable'}elseif($ExperimentalUnlock){'n/a - entry latched profiles only'}else{'unknown'});
   ColdSS1Expected=$(if($StockProfile -like 'entryLatchedSs1*'){'first fully validated cold entry <= 0xf; immutable'}else{'unknown'});
+  EntrySelectorPolicy='validated live entry; immutable within attempt; no cross-run selector equality';
+  ReportEntrySelectors=$(if($profileObj){[ordered]@{SS0=$profileObj.cold_pins.ss0;SS1=$profileObj.cold_pins.ss1}}else{$null});
   SS0Target='0x88888888';SS1Target=$(if($StockProfile -eq 'entryLatchedSs1Preserve'){'preserve entry; no SS1 writes'}elseif($StockProfile -eq 'entryLatchedSs1Full'){'0x8; one guarded write'}elseif($ExperimentalUnlock){'0x8'}else{'no writes'});
   OriginalBaselineCapture='GA107M-PREFLIGHT/RUN00/REPORT.TXT';
   StockProfileSource=$(if($StockProfile -like 'entryLatchedSs1*'){'Explicit immutable validated entry latch; no fixed stock selector assumption'}else{'preflight has no selected stock profile'});

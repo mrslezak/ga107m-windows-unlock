@@ -473,10 +473,9 @@ static EFI_STATUS ColdCheck(VOID) {
   GuLog("cold observed: profile=%s chip=%#x memory=%#x SS0=%#x SS1=%#x\n",
     GU_STOCK_PROFILE_NAME,chip,memory,ss0,ss1);
   if(Gu.fault)return EFI_DEVICE_ERROR;
-#ifdef GU_PROFILE_GA104
-  /* GA104 profiles use this machine's measured selectors, never another card's. */
-  if(ss0!=GU_EXPECTED_ENTRY_SS0 || ss1!=GU_EXPECTED_ENTRY_SS1)return EFI_NOT_READY;
-#endif
+  /* SS0/SS1 are live runtime selectors, not cross-run identity pins.
+     Validate and latch this attempt's entry below; later checks must match
+     that immutable latch, just as in the shared GA107M entry-latched path. */
   if(chip!=GU_EXPECTED_CHIP || memory!=GU_DEVICE_MEMORY_SIZE ||
      gpu_unlock_gfw_assess(&s) || s.plm!=GU_EXPECTED_GFW_PLM || s.boot!=GU_EXPECTED_GFW_BOOT ||
      s.cpuctl!=GU_EXPECTED_GFW_CPUCTL || hi!=GU_EXPECTED_WPR2_HI || plm!=GU_EXPECTED_FEAT_PLM ||
