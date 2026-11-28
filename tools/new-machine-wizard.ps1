@@ -1,7 +1,7 @@
 param(
   [ValidateSet('Step1Probe','Step2Finalize')]
   [string]$Mode = 'Step1Probe',
-  [Parameter(Mandatory=$true)][string]$AssetsDir,
+  [string]$AssetsDir = '',
   [string]$ReportPath = '',
   [string]$Python = 'python',
   [ValidateSet('entryLatchedSs1Preserve','entryLatchedSs1Full')][string]$StockProfile = 'entryLatchedSs1Full',
@@ -17,7 +17,8 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$assets = (Resolve-Path -LiteralPath $AssetsDir).Path
+if (-not $AssetsDir) { $AssetsDir = Join-Path $repo 'assets' }
+$assets = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($AssetsDir)
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 
 function Get-MissingAssets([string]$AssetSource,[string]$SpecPath) {
@@ -51,24 +52,20 @@ function Ensure-AssetsReady([string]$AssetSource,[string]$SpecPath,[string]$Pyth
   Write-Host 'Required firmware assets are missing or invalid:' -ForegroundColor Yellow
   foreach ($item in $missing) { Write-Host "  - $item" -ForegroundColor Yellow }
 
-  $answer = Read-Host 'Assets missing, build now? (Y/N)'
-  if ($answer -notmatch '^(?i:y|yes)$') {
-    throw 'Assets are required. Run tools\\firmware\\build-assets.cmd or choose Y to build now.'
-  }
-
-  $buildAssets = Join-Path $PSScriptRoot 'firmware\build-assets.ps1'
+  Write-Host 'Building required firmware assets automatically...' -ForegroundColor Yellow
+  $buildAssets = Join-Path $PSScriptRoot 'firmware\build-assets.cmd'
   if (!(Test-Path -LiteralPath $buildAssets)) {
     throw "Missing asset builder: $buildAssets"
   }
 
-  & powershell -NoProfile -ExecutionPolicy Bypass -File $buildAssets -Python $PythonExe -OutputDir $AssetSource
+  & $buildAssets -Python $PythonExe -OutputDir $AssetSource
   if ($LASTEXITCODE -ne 0) {
     throw 'Automatic asset build failed.'
   }
 
   $postMissing = Get-MissingAssets -AssetSource $AssetSource -SpecPath $SpecPath
   if ($postMissing.Count -gt 0) {
-    throw 'Assets are still missing/invalid after build step.'
+    throw "Assets are still missing/invalid after build step: $($postMissing -join '; ')"
   }
 }
 
@@ -176,8 +173,8 @@ function Maybe-ConfigureHoldTask([switch]$ForceNow,[switch]$SkipPrompt) {
 
 Push-Location -LiteralPath $repo
 try {
+  $assetSpec = Join-Path $repo 'unlock/assets.json'
   if ($Mode -eq 'Step1Probe') {
-    $assetSpec = Join-Path $repo 'unlock/assets.json'
     Ensure-AssetsReady -AssetSource $assets -SpecPath $assetSpec -PythonExe $Python
 
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -Probe
@@ -219,6 +216,7 @@ Note:
   }
 
   $report = Resolve-ReportPath -ReportValue $ReportPath -DriveLetterValue $UsbDriveLetter
+  Ensure-AssetsReady -AssetSource $assets -SpecPath $assetSpec -PythonExe $Python
   $stageRoot2 = Join-Path $repo "staging/wizard-step2-final-$stamp"
 
   $args = @(

@@ -71,7 +71,7 @@ if ($ClearExisting) {
   Get-ChildItem -LiteralPath $destRoot -Force | Where-Object { $_.Name -ne 'System Volume Information' } | Remove-Item -Recurse -Force
 }
 
-Copy-Item -LiteralPath (Join-Path $src '*') -Destination $destRoot -Recurse -Force
+Get-ChildItem -LiteralPath $src -Force | Copy-Item -Destination $destRoot -Recurse -Force
 
 $bootx64 = Join-Path $destRoot 'EFI/BOOT/BOOTX64.EFI'
 if (!(Test-Path -LiteralPath $bootx64)) {

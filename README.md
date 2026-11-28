@@ -8,8 +8,9 @@ Quickstart (recommended):
 4. Run the wizard again and choose **Step 2** to build/write final USB.
 5. After Windows boot, set up the SYSTEM hold task (recommended below).
 
-If firmware assets are missing, the flow prompts you to run
-`tools\firmware\build-assets.cmd`.
+The wizard uses the repository's `assets` folder. If required firmware assets
+are missing or invalid, it automatically runs `tools\firmware\build-assets.cmd`
+to download and build them before staging the package.
 
 ## Required Before Step 1
 
