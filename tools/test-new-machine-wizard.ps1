@@ -89,6 +89,8 @@ Set-Content -LiteralPath (Join-Path $out 'GA107M-PROBE.EFI') -Value 'test'
     Assert-True ((Get-Content -LiteralPath $marker).Count -eq $expectedRuns) 'Asset builder did not run exactly when needed.'
     Assert-True ((Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant() -eq $hash) 'Asset was not verified or rebuilt.'
   }
+  $probeStage = Get-ChildItem -LiteralPath (Join-Path $fixture 'staging') -Directory | Select-Object -First 1
+  Assert-True (Test-Path -LiteralPath (Join-Path $probeStage.FullName 'GA107M-PROBE\ASSETS\test.bin')) 'Probe package is missing its EFI working directory.'
 
   @'
 param([string]$ReportPath, [string]$AssetsDir, [string]$Python, [string]$Clang, [string]$LldLink, [string]$StockProfile,
@@ -113,23 +115,54 @@ Set-Content -LiteralPath (Join-Path $PSScriptRoot 'finalized.txt') -Value $Asset
   Assert-True ($exitCode -ne 0) 'A failed asset builder did not fail the wizard.'
   Assert-True (!(Test-Path -LiteralPath (Join-Path $fixtureTools 'finalized.txt'))) 'Finalization ran after the asset builder failed.'
 
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'setup-new-machine.ps1') -Destination $fixtureTools -Force
+  '@echo off' , 'echo {}> "%~5"' | Set-Content -LiteralPath (Join-Path $fixtureTools 'fake-python.cmd')
+  @'
+param([switch]$Probe, [switch]$ExperimentalUnlock, [string]$Profile, [string]$Python, [string]$StockProfile)
+$out = if ($ExperimentalUnlock) { Join-Path $PSScriptRoot "build\experimental\$StockProfile" } else { Join-Path $PSScriptRoot 'build\probe' }
+New-Item -ItemType Directory -Path $out -Force | Out-Null
+Set-Content -LiteralPath (Join-Path $out 'build-manifest.json') -Value '{}'
+if ($ExperimentalUnlock) { Set-Content -LiteralPath (Join-Path $out "GA107M-EXPERIMENTAL-$StockProfile.EFI") -Value 'test' }
+'@ | Set-Content -LiteralPath (Join-Path $unlock 'build.ps1')
+  foreach ($file in @('hold_gpu_cuda.py','setup-hold-task-at-boot.ps1')) { Set-Content -LiteralPath (Join-Path $fixtureTools $file) -Value 'fixture' }
+  $finalStage = Join-Path $temp 'final-stage'
+  $output = & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixtureTools 'setup-new-machine.ps1') -ReportPath $report -AssetsDir $customAssets -Python (Join-Path $fixtureTools 'fake-python.cmd') -StageRoot $finalStage 2>&1
+  Assert-True ($LASTEXITCODE -eq 0) "Final package fixture failed: $output"
+  Assert-True (Test-Path -LiteralPath (Join-Path $finalStage 'GA107M-UNLOCK\ASSETS\test.bin')) 'Final package is missing the EFI working directory and assets.'
+
   $source = Join-Path $temp 'source [literal]'
   $dest = Join-Path $temp 'mock-drive'
-  New-Item -ItemType Directory -Path (Join-Path $source 'EFI\BOOT'),(Join-Path $source 'RTX3090-UNLOCK\ASSETS'),$dest -Force | Out-Null
+  New-Item -ItemType Directory -Path (Join-Path $source 'EFI\BOOT'),(Join-Path $source 'GA107M-PROBE\ASSETS'),$dest -Force | Out-Null
   Set-Content -LiteralPath (Join-Path $source 'EFI\BOOT\BOOTX64.EFI') -Value 'test'
-  Set-Content -LiteralPath (Join-Path $source 'RTX3090-UNLOCK\ASSETS\test.bin') -Value 'test'
+  Set-Content -LiteralPath (Join-Path $source 'GA107M-PROBE\ASSETS\test.bin') -Value 'test'
   $drive = @('Q','R','S','T','U','V','W','X','Y','Z') | Where-Object { !(Get-PSDrive -Name $_ -ErrorAction SilentlyContinue) } | Select-Object -First 1
   Assert-True ([bool]$drive) 'No free drive letter for mock USB test.'
   New-PSDrive -Name $drive -PSProvider FileSystem -Root $dest | Out-Null
-  function Get-Volume { param($DriveLetter) return @{ DriveLetter = $DriveLetter } }
+  $global:WizardTestFilesystem = 'FAT32'
+  $global:WizardTestBusType = 'USB'
+  function Get-Volume { param($DriveLetter) return @{ DriveLetter = $DriveLetter; FileSystem = $global:WizardTestFilesystem } }
   function Get-Partition { param($DriveLetter) return @{ DiskNumber = 123 } }
-  function Get-Disk { param($Number) return @{ Number = $Number; BusType = 'USB' } }
+  function Get-Disk { param($Number) return @{ Number = $Number; BusType = $global:WizardTestBusType } }
   try {
     & (Join-Path $PSScriptRoot 'write-usb-fat32.ps1') -DriveLetter $drive -SourceDir $source | Out-Null
     Assert-True (Test-Path -LiteralPath (Join-Path $dest 'EFI\BOOT\BOOTX64.EFI')) 'USB writer did not copy the EFI payload.'
-    Assert-True (Test-Path -LiteralPath (Join-Path $dest 'RTX3090-UNLOCK\ASSETS\test.bin')) 'USB writer did not copy the assets.'
+    Assert-True (Test-Path -LiteralPath (Join-Path $dest 'GA107M-PROBE\ASSETS\test.bin')) 'USB writer did not copy the probe assets.'
+    & (Join-Path $PSScriptRoot 'write-usb-fat32.ps1') -DriveLetter $drive -SourceDir $finalStage | Out-Null
+    Assert-True (Test-Path -LiteralPath (Join-Path $dest 'GA107M-UNLOCK\ASSETS\test.bin')) 'USB writer did not copy the final assets.'
+    $global:WizardTestFilesystem = 'NTFS'
+    $failed = $false
+    try { & (Join-Path $PSScriptRoot 'write-usb-fat32.ps1') -DriveLetter $drive -SourceDir $source -ClearExisting | Out-Null }
+    catch { $failed = $_.Exception.Message -match 'not FAT32' }
+    Assert-True ($failed -and (Test-Path -LiteralPath (Join-Path $dest 'EFI\BOOT\BOOTX64.EFI'))) 'A non-FAT32 target was not rejected before clearing files.'
+    $global:WizardTestFilesystem = 'FAT32'
+    $global:WizardTestBusType = 'NVMe'
+    $failed = $false
+    try { & (Join-Path $PSScriptRoot 'write-usb-fat32.ps1') -DriveLetter $drive -SourceDir $source -ClearExisting | Out-Null }
+    catch { $failed = $_.Exception.Message -match 'non-USB' }
+    Assert-True ($failed -and (Test-Path -LiteralPath (Join-Path $dest 'EFI\BOOT\BOOTX64.EFI'))) 'A non-USB target was not rejected before clearing files.'
   } finally {
     Remove-PSDrive -Name $drive
+    Remove-Variable -Name WizardTestFilesystem,WizardTestBusType -Scope Global -ErrorAction SilentlyContinue
   }
 
   Write-Host 'Wizard regression tests passed.'

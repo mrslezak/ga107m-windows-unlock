@@ -189,7 +189,7 @@ try {
 
     $stageRoot = Join-Path $repo "staging/wizard-step1-probe-$stamp"
     $bootDir = Join-Path $stageRoot 'EFI/BOOT'
-    $assetOut = Join-Path $stageRoot 'RTX3090-UNLOCK/ASSETS'
+    $assetOut = Join-Path $stageRoot 'GA107M-PROBE/ASSETS'
     $guideOut = Join-Path $stageRoot 'GUIDANCE'
     New-Item -ItemType Directory -Path $bootDir,$guideOut -Force | Out-Null
 
@@ -200,9 +200,9 @@ try {
 STEP 1 (PROBE) READY
 
 What to do now:
-1. Boot this USB from BIOS/UEFI.
-2. Run the probe payload.
-3. Save/copy REPORT.TXT from the USB run folder after probe completes.
+1. Boot this USB from BIOS/UEFI with Secure Boot disabled.
+2. The probe starts directly and returns to firmware after completing or failing.
+3. Check GA107M-PROBE\RUNnn\REPORT.TXT on the USB for the result.
 4. Return to Windows and run Step 2:
    tools\new-machine-wizard.cmd
   Choose option 2 (it can auto-discover REPORT.TXT from your USB drive).

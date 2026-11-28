@@ -25,12 +25,13 @@ function Require-Admin {
 
 function Assert-SourceTree([string]$Root) {
   $efi = Join-Path $Root 'EFI/BOOT/BOOTX64.EFI'
-  $assets = Join-Path $Root 'RTX3090-UNLOCK/ASSETS'
   if (!(Test-Path -LiteralPath $efi)) {
     throw "Source tree missing EFI payload: $efi"
   }
-  if (!(Test-Path -LiteralPath $assets)) {
-    throw "Source tree missing assets folder: $assets"
+  $assetDirs = @('GA107M-PROBE/ASSETS','GA107M-UNLOCK/ASSETS','RTX3090-UNLOCK/ASSETS')
+  $found = @($assetDirs | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Container })
+  if ($found.Count -eq 0) {
+    throw "Source tree missing an expected firmware assets folder: $($assetDirs -join ', ')"
   }
 }
 
@@ -45,13 +46,12 @@ if (!$vol) {
 
 $part = Get-Partition -DriveLetter $drive -ErrorAction Stop
 $disk = Get-Disk -Number $part.DiskNumber -ErrorAction Stop
+if ($disk.BusType -ne 'USB') {
+  throw "Refusing to write to non-USB disk (Disk $($disk.Number), BusType=$($disk.BusType))."
+}
 
 if ($Format) {
   Require-Admin
-
-  if ($disk.BusType -ne 'USB') {
-    throw "Refusing to format non-USB disk (Disk $($disk.Number), BusType=$($disk.BusType))."
-  }
 
   $expected = "ERASE $drive"
   if ($ConfirmErase -ne $expected) {
@@ -60,6 +60,10 @@ if ($Format) {
 
   Format-Volume -DriveLetter $drive -FileSystem FAT32 -NewFileSystemLabel $VolumeLabel -Confirm:$false -Force | Out-Null
   Start-Sleep -Seconds 1
+  $vol = Get-Volume -DriveLetter $drive -ErrorAction Stop
+}
+if ($vol.FileSystem -ne 'FAT32') {
+  throw "Drive $drive`: uses '$($vol.FileSystem)', not FAT32. Back up the USB and format it as FAT32 before retrying; the wizard does not format automatically."
 }
 
 $destRoot = "$drive`:\"
@@ -76,6 +80,9 @@ Get-ChildItem -LiteralPath $src -Force | Copy-Item -Destination $destRoot -Recur
 $bootx64 = Join-Path $destRoot 'EFI/BOOT/BOOTX64.EFI'
 if (!(Test-Path -LiteralPath $bootx64)) {
   throw 'Copy verification failed: BOOTX64.EFI missing on target USB.'
+}
+if ((Get-FileHash -LiteralPath $bootx64 -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath (Join-Path $src 'EFI/BOOT/BOOTX64.EFI') -Algorithm SHA256).Hash) {
+  throw 'Copy verification failed: BOOTX64.EFI differs from the staged payload.'
 }
 
 "USB staging complete on $drive`:"

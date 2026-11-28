@@ -45,7 +45,7 @@ try {
 
   if (Test-Path -LiteralPath $StageRoot) { throw "StageRoot already exists: $StageRoot" }
   $bootDir = Join-Path $StageRoot 'EFI/BOOT'
-  $assetOut = Join-Path $StageRoot 'RTX3090-UNLOCK/ASSETS'
+  $assetOut = Join-Path $StageRoot 'GA107M-UNLOCK/ASSETS'
   $windowsOut = Join-Path $StageRoot 'WINDOWS-AFTER-BOOT'
   New-Item -ItemType Directory -Path $bootDir,$assetOut,$windowsOut -Force | Out-Null
   Copy-Item -LiteralPath $efiSrc -Destination (Join-Path $bootDir 'BOOTX64.EFI') -Force
@@ -114,7 +114,7 @@ Manual steps still required:
 
 Package paths:
 - EFI image: EFI\BOOT\BOOTX64.EFI
-- Firmware assets: RTX3090-UNLOCK\ASSETS\
+- Firmware assets: GA107M-UNLOCK\ASSETS\
 - Post-boot helper files: WINDOWS-AFTER-BOOT\
 
 $usbSummary

@@ -4,7 +4,8 @@ Quickstart (recommended):
 
 1. Run `tools\new-machine-wizard.cmd`.
 2. Choose **Step 1** and write/stage the probe USB.
-3. Boot once from USB and collect `REPORT.TXT`.
+3. Boot once from USB. The probe runs directly and returns to firmware; collect
+   `GA107M-PROBE\RUNnn\REPORT.TXT` from the USB and check its final status.
 4. Run the wizard again and choose **Step 2** to build/write final USB.
 5. After Windows boot, set up the SYSTEM hold task (recommended below).
 
@@ -20,7 +21,8 @@ to download and build them before staging the package.
    and lld (LLVM 20.1.8). Existing conda environments are not modified.
    Install [Miniforge](https://github.com/conda-forge/miniforge) first if conda
    is unavailable. Package and firmware downloads require network access.
-- Use a dedicated 4 GB+ USB drive.
+- Use a dedicated 4 GB+ FAT32 USB drive. The interactive wizard does not
+   format it automatically; back up the drive before formatting or clearing it.
 - The flow can format that USB as FAT32 (`-UsbFormat`), which erases files.
 - Back up the USB first.
 
