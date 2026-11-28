@@ -313,7 +313,7 @@ static EFI_STATUS EnableDecode(VOID) {
   memcpy(normalized,current,sizeof(normalized));normalized[1]|=GU_CMD_MEM;
   /* Structural validation before any decode write. Probe discovers the BDF;
      the profile-derived BDF is enforced by the experimental build. */
-  if(!GuCheckConfig(normalized,GU_GPU_SEGMENT,GU_GPU_BUS,GU_GPU_DEVICE,GU_GPU_FUNCTION,&decode_caps))return EFI_UNSUPPORTED;
+  if(!GuCheckConfig(normalized,segment,bus,device,function,&decode_caps))return EFI_UNSUPPORTED;
   UINTN devsts=(decode_caps.pcie+8U)/4U;
 #else
   UINTN devsts=32U;
@@ -371,12 +371,25 @@ static EFI_STATUS FindTarget(VOID) {
   for(UINTN i=0;i<count;i++) {
     EFI_PCI_IO_PROTOCOL *pci=NULL;UINT32 id=0;
     status=Gu.bs->HandleProtocol(handles[i],&PciGuid,(VOID **)&pci);
-    if(!EFI_ERROR(status) && pci)status=pci->Pci.Read(pci,EfiPciIoWidthUint32,0,1,&id);
+    if(!EFI_ERROR(status) && pci && pci->Pci.Read)status=pci->Pci.Read(pci,EfiPciIoWidthUint32,0,1,&id);
+    else status=EFI_DEVICE_ERROR;
     if(EFI_ERROR(status) || !pci){GuLog("PCI scan failed: index=%zu status=%#llx\n",(size_t)i,(unsigned long long)status);status=EFI_DEVICE_ERROR;break;}
+#ifdef GU_DISCOVER_NVIDIA
+    if((id&0xffffU)==0x10deU) {
+      UINT32 config[16];
+      status=pci->Pci.Read(pci,EfiPciIoWidthUint32,0,16,config);
+      if(EFI_ERROR(status))break;
+      if(GuDiscoveryCandidate(config)) {
+        found++;Gu.handle=handles[i];Gu.pci=pci;
+        GuLog("adaptive NVIDIA candidate: pci=%#x subsystem=%#x class=%#x\n",config[0],config[11],config[2]);
+      }
+    }
+#else
     if(id==GU_BOARD_ID){found++;Gu.handle=handles[i];Gu.pci=pci;}
+#endif
   }
   GuFree(handles);GuLog("PCI target matches=%zu status=%#llx\n",(size_t)found,(unsigned long long)status);
-  if(EFI_ERROR(status) || found!=1)return EFI_UNSUPPORTED;
+  if(EFI_ERROR(status) || found!=1){Gu.pci=NULL;Gu.handle=NULL;return EFI_UNSUPPORTED;}
   return ConfigCheck(TRUE);
 }
 static EFI_STATUS BarCheck(VOID) {

@@ -26,6 +26,10 @@ BOOLEAN GuCheckConfig(const UINT32 Config[64], UINTN Segment, UINTN Bus,
 
   if (Out == NULL) return FALSE;
   *Out = Caps;
+#ifdef GU_DISCOVER_NVIDIA
+  if (!GuDiscoveryCandidate(Config) || Segment>65535 || Bus>255 || Device>31 || Function>7)
+    return FALSE;
+#else
   if (Config == NULL || Segment != GU_GPU_SEGMENT || Bus != GU_GPU_BUS ||
       Device != GU_GPU_DEVICE || Function != GU_GPU_FUNCTION)
     return FALSE;
@@ -33,6 +37,7 @@ BOOLEAN GuCheckConfig(const UINT32 Config[64], UINTN Segment, UINTN Bus,
       ConfigByte(Config, 0x0b) != PCI_CLASS_DISPLAY ||
       (ConfigByte(Config, PCI_HEADER_TYPE_OFFSET) & 0x7fU) != HEADER_TYPE_DEVICE)
     return FALSE;
+#endif
 
   Command = ConfigWord(Config, PCI_COMMAND_OFFSET);
   if ((Command & EFI_PCI_COMMAND_MEMORY_SPACE) == 0 ||

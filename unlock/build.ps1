@@ -51,13 +51,13 @@ try {
   $out=if($ExperimentalUnlock){"build/ga104-experimental/$StockProfile"}elseif($Probe){'build/ga104-probe'}else{'build/ga104-preflight'}
   $name=$name.Replace('GA107M','GA104')
   $defines+='-DGU_PROFILE_GA104'
-  if(!$profileObj){$defines+=@('-DGU_BOARD_ID=0x249c10deU','-DGU_BOARD_SUBSYSTEM=0x22e117aaU')}
+  if(!$profileObj){$defines+='-DGU_DISCOVER_NVIDIA'}
  }
   if($ExperimentalUnlock){$defines+= '-DGU_EXPERIMENTAL_3090';$defines+=$(switch($StockProfile){'entryLatchedSs1Preserve'{'-DGU_ENTRY_LATCHED_SS1_PRESERVE'} 'entryLatchedSs1Full'{'-DGU_ENTRY_LATCHED_SS1_FULL'}})}
   if($BoardGGNC51518){$defines+= '-DGU_BOARD_GGNC51518'}
   if($Probe){$defines+= '-DGU_PROBE_DECODE'}
  $targetPciHex='0x25A010de'
- if($GpuFamily -eq 'GA104'){$targetPciHex='0x249c10de'}
+ if($GpuFamily -eq 'GA104'){$targetPciHex='0x0'} # Discovery sentinel, not a target identity.
  if($BoardGGNC51518){$targetPciHex='0x25A210de'}
  if($profileObj){
   $targetPciHex=Normalize-Hex -Value $profileObj.board.target_pci_id -FieldName 'board.target_pci_id'
@@ -79,8 +79,11 @@ try {
   $defines+="-DGU_EXPECTED_FEAT_PLM=$((Normalize-Hex -Value $profileObj.cold_pins.feat_plm -FieldName 'cold_pins.feat_plm'))u"
   $defines+="-DGU_DEVICE_MEMORY_SIZE=$((Normalize-Hex -Value $profileObj.cold_pins.memory -FieldName 'cold_pins.memory'))U"
     if($GpuFamily -eq 'GA104'){
-    if($profileObj.gpu_family -ne 'GA104' -or $profileObj.board.id -ne '0x249c10de' -or
-      $profileObj.board.subsystem -ne '0x22e117aa' -or $profileObj.board.target_pci_id -ne $profileObj.board.id -or
+     $gpuId=[Convert]::ToUInt64((Normalize-Hex $profileObj.board.id 'board.id').Substring(2),16)
+     $subId=[Convert]::ToUInt64((Normalize-Hex $profileObj.board.subsystem 'board.subsystem').Substring(2),16)
+     if(($gpuId -band 0xffff) -ne 0x10de -or ($gpuId -shr 16) -eq 0 -or $gpuId -gt 4294901759 -or
+       $subId -eq 0 -or $subId -ge 4294967295){throw 'Invalid discovered NVIDIA PCI/subsystem identity'}
+     if($profileObj.gpu_family -ne 'GA104' -or $profileObj.board.target_pci_id -ne $profileObj.board.id -or
       $profileObj.cold_pins.chip -ne '0xb74000a1' -or !$profileObj.board.bdf -or !$profileObj.igpu.bdf -or !$profileObj.config_pin){throw 'Missing or incompatible GA104 machine profile'}
     if($profileObj.igpu.id -notmatch '8086$' -or $profileObj.bar0.size -ne '0x1000000'){throw 'GA104 requires Intel hybrid display and 16 MiB BAR0'}
     foreach($entry in @(@('GPU',$profileObj.board.bdf),@('IGPU',$profileObj.igpu.bdf))){
@@ -101,7 +104,7 @@ try {
      if(($selector -eq 'ss1' -and $n -gt 15) -or ($selector -eq 'ss0' -and ($n -eq 0 -or $n -gt 4294967294 -or ($n -band 0x88888888) -ne 0))){throw 'Invalid GA104 entry selectors'}
      $defines+="-DGU_EXPECTED_ENTRY_$($selector.ToUpperInvariant())=${value}U"
     }
-    }elseif($profileObj.gpu_family -eq 'GA104' -or $profileObj.board.id -eq '0x249c10de'){throw 'GA104 profile requires -GpuFamily GA104'}
+    }elseif($profileObj.gpu_family -eq 'GA104' -or $profileObj.cold_pins.chip -eq '0xb74000a1'){throw 'GA104 profile requires -GpuFamily GA104'}
  }
  $targetPciDefine="-DGU_TARGET_PCI_ID=${targetPciHex}U"
  New-Item -ItemType Directory -Path $out -Force | Out-Null
@@ -117,7 +120,7 @@ try {
  if($LASTEXITCODE -ne 0){throw 'EFI link failed'}
  & $Python verify_pe.py "$out/$name.EFI" "$out/$name.map" --output "$out/pe-verification.json"
  if($LASTEXITCODE -ne 0){throw 'PE verification failed'}
- [ordered]@{BuiltUtc=[DateTime]::UtcNow.ToString('o');TargetPci=($targetPciHex.Replace('0x','').ToUpperInvariant());Subsystem=$(if($profileObj){(Normalize-Hex -Value $profileObj.board.subsystem -FieldName 'board.subsystem').Replace('0x','').ToUpperInvariant()}elseif($BoardGGNC51518){'11401D05'}else{'88E5103C'});
+ [ordered]@{BuiltUtc=[DateTime]::UtcNow.ToString('o');TargetPci=$(if($GpuFamily -eq 'GA104' -and !$profileObj){'DISCOVER-NVIDIA-DISPLAY'}else{$targetPciHex.Replace('0x','').ToUpperInvariant()});Subsystem=$(if($profileObj){(Normalize-Hex -Value $profileObj.board.subsystem -FieldName 'board.subsystem').Replace('0x','').ToUpperInvariant()}elseif($GpuFamily -eq 'GA104'){'DISCOVERED-AT-BOOT'}elseif($BoardGGNC51518){'11401D05'}else{'88E5103C'});
   Mode=$(if($ExperimentalUnlock){'experimental-exact-card-manual-unlock'}else{'diagnostic-inventory-preflight-only'});
   CanArm=[bool]$ExperimentalUnlock;Defines=$defines;ManualConfirmation='U once; Esc or 30-second timeout cancels';
   StockProfile=$(if($ExperimentalUnlock){$StockProfile}else{$null});ColdChipExpected='from GU_EXPECTED_CHIP (pinned from preflight REPORT)';ColdSS0Expected=$(if($StockProfile -like 'entryLatchedSs1*'){'first fully validated cold entry; immutable'}elseif($ExperimentalUnlock){'n/a - entry latched profiles only'}else{'unknown'});

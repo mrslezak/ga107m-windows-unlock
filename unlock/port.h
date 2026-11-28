@@ -4,6 +4,16 @@
 #include <Protocol/DevicePath.h>
 #include <stddef.h>
 
+/* Discovery is only an inventory/probe policy, never an unlock policy. */
+#if defined(GU_DISCOVER_NVIDIA) && (!defined(GU_PROBE_DECODE) || defined(GU_EXPERIMENTAL_3090) || defined(GU_PROFILE_EXTERNAL))
+#error "Adaptive discovery is permitted only in an unprofiled read-only/decode probe"
+#endif
+static inline BOOLEAN GuDiscoveryCandidate(const UINT32 *Config) {
+   return Config && (Config[0]&0xffffU)==0x10deU &&
+      (Config[0]>>16)!=0 && (Config[0]>>16)!=0xffffU &&
+      (Config[2]>>24)==3 && !((Config[3]>>16)&0x7fU);
+}
+
 /* GA107M port: exact card is an HP RTX 3050 Ti Laptop GPU.
  * PCI 10de:25a0, subsystem 103c:88e5, BDF 0000:01:00.0, 4 GiB, VBIOS 94.07.3a.00.6e.
  * The EFI console during the transaction is provided by the Intel Iris Xe iGPU:

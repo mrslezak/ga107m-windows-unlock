@@ -11,8 +11,10 @@ Quickstart (recommended):
 
 ### GA104 RTX 3080 Laptop: same two-step wizard
 
-For PCI **10de:249c**, subsystem **22e117aa**, with the EFI display driven
-by an independent Intel iGPU:
+The probe automatically selects **exactly one NVIDIA display endpoint**;
+its PCI device ID and subsystem are discovered, not hardcoded to a laptop.
+Step 2 requires compatible **GA104 silicon/firmware state** and an independent
+Intel-driven EFI display, then pins the identities from that machine's report:
 
 1. Run `tools\new-machine-wizard.cmd`, choose **3 — GA104 Step 1**, and
    stage/write the probe USB. Boot it once with Secure Boot disabled.
@@ -32,8 +34,15 @@ by an independent Intel iGPU:
 FWSEC fields required by Step 2. It is deliberately rejected, not treated as
 authorization. No manual transcription or reference-laptop constants are used.
 
+PCI ID/subsystem, GPU and Intel GOP locations/identities, memory size, PROM hash
+and cold-state observations come from the report. Different OEM identities
+do not require source edits. Ambiguous/missing/incomplete PCI scans are refused.
+GA104 silicon, compatible firmware state, BAR geometry and safe display/DMA
+ownership remain compatibility checks—not values accepted solely because a
+report contains them.
+
 This is an implemented, software-tested **experimental** workflow, not a
-hardware-success claim for this Lenovo card. Discrete/NVIDIA-driven EFI
+hardware-success claim for arbitrary GA104 cards. Discrete/NVIDIA-driven EFI
 displays are not supported by this Intel-hybrid path. Live mismatches reject
 the transaction; hardware validation and Windows persistence remain pending.
 See [docs/GA104.en.md](docs/GA104.en.md) for exact pins, package layout and tests.

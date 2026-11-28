@@ -51,8 +51,8 @@ def validate_ga104(profile: dict, text: str, dwords: list[int]) -> None:
         raise ValueError("GA104 requires a successful Step 1 PROBE report (rerun option 3; discovery-only reports lack required config/GOP/FWSEC data)")
     if "FWSEC descriptor:" not in text or "FWSEC parse: not found" in text.split("CHECK stage=decode-enable")[-1]:
         raise ValueError("GA104 probe did not parse a usable FWSEC descriptor")
-    if profile["board"]["id"] != "0x249c10de" or profile["board"]["subsystem"] != "0x22e117aa":
-        raise ValueError("GA104 report is not for PCI 10de:249c / subsystem 22e117aa")
+    if dwords[0] & 0xFFFF != 0x10DE or not 0 < dwords[0] >> 16 < 0xFFFF or dwords[11] in (0, 0xFFFFFFFF):
+        raise ValueError("Report does not identify a valid NVIDIA PCI device/subsystem")
     if dwords[2] >> 24 != 3 or (dwords[3] >> 16) & 0x7F or dwords[1] & 4 or not dwords[1] & 2 or dwords[12] & 1:
         raise ValueError("GA104 requires display endpoint, MEM enabled, BME and ROM disabled")
     if profile["bar0"]["size"] != "0x1000000":
@@ -193,7 +193,7 @@ def parse_profile(report_path: Path, gpu_family: str = "GA107M") -> dict:
     }
     if gpu_family == "GA104":
         validate_ga104(profile, text, dwords)
-    elif board_id == 0x249C10DE:
+    elif int(chip, 16) == 0xB74000A1:
         raise ValueError("GA104 report requires --gpu-family GA104")
     return profile
 

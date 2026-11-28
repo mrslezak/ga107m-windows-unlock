@@ -53,9 +53,13 @@ VOID GuInit(EFI_BOOT_SERVICES *Bs, EFI_PCI_IO_PROTOCOL *Pci) {
 #endif
 }
 BOOLEAN GuTargetConfig(const UINT32 *C, UINTN S, UINTN B, UINTN D, UINTN F) {
+#ifdef GU_DISCOVER_NVIDIA
+  return GuDiscoveryCandidate(C) && S<=65535 && B<=255 && D<=31 && F<=7;
+#else
   return C && S==GU_GPU_SEGMENT && B==GU_GPU_BUS && D==GU_GPU_DEVICE &&
     F==GU_GPU_FUNCTION && C[0]==GU_BOARD_ID &&
     C[11]==GU_BOARD_SUBSYSTEM && (C[2]>>24)==3 && !((C[3]>>16)&0x7f);
+#endif
 }
 BOOLEAN GuSafeToReturn(VOID) {
   return !Gu.retained && !Gu.master_attributes_pending &&

@@ -55,7 +55,7 @@ class Ga104WorkflowTests(unittest.TestCase):
 
     def test_refusals(self):
         cases = [
-            ("249c10de", "25a010de"), ("22e117aa", "88e5103c"),
+            ("249c10de", "46888086"), ("22e117aa", "ffffffff"),
             ("status=0 stage=cold-after-decode", "status=0x1 stage=cold-after-decode"),
             ("00100002", "00100006"), ("chip=0xb74000a1", "chip=0xffffffff"),
             ("ss0=0x61014100", "ss0=0x88888888"), ("ss1=0x6", "ss1=0x16"),
@@ -69,6 +69,22 @@ class Ga104WorkflowTests(unittest.TestCase):
                 self.report.write_text(report_fixture().replace(old, new), encoding="utf-8")
                 with self.assertRaises(ValueError):
                     parse_profile(self.report, "GA104")
+
+    def test_adaptive_pci_and_subsystem(self):
+        for pci, subsystem in (("24dc10de", "3a5817aa"), ("248410de", "12341043")):
+            with self.subTest(pci=pci, subsystem=subsystem):
+                self.report.write_text(report_fixture().replace("249c10de", pci).replace("22e117aa", subsystem), encoding="utf-8")
+                profile = parse_profile(self.report, "GA104")
+                self.assertEqual(profile["board"]["id"], "0x" + pci)
+                self.assertEqual(profile["board"]["subsystem"], "0x" + subsystem)
+                self.assertEqual(profile["igpu"]["subsystem"], "0x" + subsystem)
+                with self.assertRaisesRegex(ValueError, "requires --gpu-family GA104"):
+                    parse_profile(self.report)
+
+    @unittest.skipUnless(os.environ.get("GA104_BUILD_TESTS") == "1", "real EFI integration opt-in")
+    def test_real_adaptive_wizard_build(self):
+        self.report.write_text(report_fixture().replace("249c10de", "24dc10de").replace("22e117aa", "3a5817aa"), encoding="utf-8")
+        self.test_real_wizard_build()
 
     def test_ambiguous_display_and_target(self):
         for extra in (
@@ -103,6 +119,12 @@ class Ga104WorkflowTests(unittest.TestCase):
         self.assertEqual(manifest["DeviceMemorySize"], "0x4000")
         self.assertTrue(manifest["CanArm"])
         defines = manifest["Defines"]
+        expected_profile = parse_profile(self.report, "GA104")
+        self.assertEqual(manifest["TargetPci"], expected_profile["board"]["id"][2:].upper())
+        self.assertEqual(manifest["Subsystem"], expected_profile["board"]["subsystem"][2:].upper())
+        self.assertIn("-DGU_BOARD_ID=" + expected_profile["board"]["id"] + "U", defines)
+        self.assertIn("-DGU_BOARD_SUBSYSTEM=" + expected_profile["board"]["subsystem"] + "U", defines)
+        self.assertNotIn("-DGU_DISCOVER_NVIDIA", defines)
         for expected in ("-DGU_GPU_BUS=3U", "-DGU_IGPU_ID=0x46888086U",
                          "-DGU_EXPECTED_CONFIG_CAP_OFFSET=72", "-DGU_EXPECTED_ENTRY_SS1=0x6U",
                          "-DGU_EXPECTED_CHIP=0xb74000a1u"):
