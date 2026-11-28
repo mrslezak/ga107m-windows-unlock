@@ -18,6 +18,13 @@ try {
  if($Probe -and $ExperimentalUnlock){throw '-Probe cannot combine with -ExperimentalUnlock'}
  if($Profile -and $BoardGGNC51518){throw '-Profile cannot combine with -BoardGGNC51518'}
 
+ . (Join-Path $PSScriptRoot 'toolchain.ps1')
+ $toolchain=Resolve-EfiToolchain -Clang $Clang -LldLink $LldLink -ExplicitClang $PSBoundParameters.ContainsKey('Clang') -ExplicitLldLink $PSBoundParameters.ContainsKey('LldLink')
+ $Clang=$toolchain.Clang
+ $LldLink=$toolchain.LldLink
+ Write-Host "LLVM compiler: $Clang"
+ Write-Host "LLVM linker:   $LldLink"
+
  function Normalize-Hex([string]$Value,[string]$FieldName){
   if([string]::IsNullOrWhiteSpace($Value)){throw "Missing profile field: $FieldName"}
   $v=$Value.Trim().ToLowerInvariant()

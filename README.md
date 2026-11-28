@@ -14,6 +14,12 @@ to download and build them before staging the package.
 
 ## Required Before Step 1
 
+- Python 3.9+, `clang`, and `lld-link` are required. If any are missing, the
+   wizard uses an existing conda installation to create an isolated environment
+   in `%LOCALAPPDATA%\ga107m-wizard\conda-env` with conda-forge Python, clang,
+   and lld (LLVM 20.1.8). Existing conda environments are not modified.
+   Install [Miniforge](https://github.com/conda-forge/miniforge) first if conda
+   is unavailable. Package and firmware downloads require network access.
 - Use a dedicated 4 GB+ USB drive.
 - The flow can format that USB as FAT32 (`-UsbFormat`), which erases files.
 - Back up the USB first.

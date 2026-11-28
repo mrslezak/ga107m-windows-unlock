@@ -48,6 +48,12 @@ param([string]$Mode, [string]$UsbDriveLetter, [string]$ReportPath,
   $unlock = Join-Path $fixture 'unlock'
   New-Item -ItemType Directory -Path $firmware,$unlock -Force | Out-Null
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'new-machine-wizard.ps1') -Destination $fixtureTools
+  Set-Content -LiteralPath (Join-Path $unlock 'toolchain.ps1') -Value '# Toolchain discovery is mocked in this fixture.'
+  @'
+function Ensure-WizardDependencies([string]$Python, [bool]$ExplicitPython, [string]$EnvPrefix) {
+  return [pscustomobject]@{ Python = $Python; Clang = 'clang'; LldLink = 'lld-link' }
+}
+'@ | Set-Content -LiteralPath (Join-Path $fixtureTools 'wizard-dependencies.ps1')
   $sample = Join-Path $temp 'sample.bin'
   [System.IO.File]::WriteAllText($sample, 'fixture')
   $hash = (Get-FileHash -LiteralPath $sample -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -65,7 +71,8 @@ New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 Add-Content -LiteralPath (Join-Path $PSScriptRoot 'builder-runs.txt') -Value 'built'
 '@ | Set-Content -LiteralPath (Join-Path $firmware 'fake-builder.ps1')
   @'
-param([switch]$Probe)
+param([switch]$Probe, [string]$Python, [string]$Clang, [string]$LldLink)
+if ($Clang -ne 'clang' -or $LldLink -ne 'lld-link' -or !$Python) { throw 'Wizard did not pass the build tools.' }
 $out = Join-Path $PSScriptRoot 'build\probe'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $out 'GA107M-PROBE.EFI') -Value 'test'
@@ -84,8 +91,9 @@ Set-Content -LiteralPath (Join-Path $out 'GA107M-PROBE.EFI') -Value 'test'
   }
 
   @'
-param([string]$ReportPath, [string]$AssetsDir, [string]$Python, [string]$StockProfile,
+param([string]$ReportPath, [string]$AssetsDir, [string]$Python, [string]$Clang, [string]$LldLink, [string]$StockProfile,
       [string]$StageRoot, [string]$UsbVolumeLabel)
+if ($Clang -ne 'clang' -or $LldLink -ne 'lld-link' -or !$Python) { throw 'Wizard did not pass the build tools.' }
 Set-Content -LiteralPath (Join-Path $PSScriptRoot 'finalized.txt') -Value $AssetsDir
 '@ | Set-Content -LiteralPath (Join-Path $fixtureTools 'setup-new-machine.ps1')
   $report = Join-Path $temp 'report.txt'

@@ -173,11 +173,15 @@ function Maybe-ConfigureHoldTask([switch]$ForceNow,[switch]$SkipPrompt) {
 
 Push-Location -LiteralPath $repo
 try {
+  . (Join-Path $repo 'unlock/toolchain.ps1')
+  . (Join-Path $PSScriptRoot 'wizard-dependencies.ps1')
+  $dependencies = Ensure-WizardDependencies -Python $Python -ExplicitPython $PSBoundParameters.ContainsKey('Python') -EnvPrefix ''
+  $Python = $dependencies.Python
   $assetSpec = Join-Path $repo 'unlock/assets.json'
   if ($Mode -eq 'Step1Probe') {
     Ensure-AssetsReady -AssetSource $assets -SpecPath $assetSpec -PythonExe $Python
 
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -Probe
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -Probe -Python $Python -Clang $dependencies.Clang -LldLink $dependencies.LldLink
     if ($LASTEXITCODE -ne 0) { throw 'Probe build failed' }
 
     $probeEfi = Join-Path $repo 'unlock/build/probe/GA107M-PROBE.EFI'
@@ -224,6 +228,8 @@ Note:
     '-ReportPath',$report,
     '-AssetsDir',$assets,
     '-Python',$Python,
+    '-Clang',$dependencies.Clang,
+    '-LldLink',$dependencies.LldLink,
     '-StockProfile',$StockProfile,
     '-StageRoot',$stageRoot2
   )

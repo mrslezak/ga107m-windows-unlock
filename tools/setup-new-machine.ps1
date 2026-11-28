@@ -2,6 +2,8 @@ param(
   [Parameter(Mandatory=$true)][string]$ReportPath,
   [Parameter(Mandatory=$true)][string]$AssetsDir,
   [string]$Python = 'python',
+  [string]$Clang = 'clang',
+  [string]$LldLink = 'lld-link',
   [ValidateSet('entryLatchedSs1Preserve','entryLatchedSs1Full')][string]$StockProfile = 'entryLatchedSs1Full',
   [string]$StageRoot = '',
   [ValidatePattern('^[A-Za-z]$')][string]$UsbDriveLetter = '',
@@ -29,10 +31,13 @@ try {
   & $Python (Join-Path $PSScriptRoot 'make_profile.py') --report $report --output $profilePath
   if ($LASTEXITCODE -ne 0) { throw 'make_profile.py failed' }
 
-  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -Probe -Profile $profilePath
+  $toolArgs = @()
+  if ($PSBoundParameters.ContainsKey('Clang')) { $toolArgs += @('-Clang',$Clang) }
+  if ($PSBoundParameters.ContainsKey('LldLink')) { $toolArgs += @('-LldLink',$LldLink) }
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -Probe -Profile $profilePath -Python $Python @toolArgs
   if ($LASTEXITCODE -ne 0) { throw 'Probe build failed' }
 
-  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -ExperimentalUnlock -StockProfile $StockProfile -Profile $profilePath
+  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'unlock/build.ps1') -ExperimentalUnlock -StockProfile $StockProfile -Profile $profilePath -Python $Python @toolArgs
   if ($LASTEXITCODE -ne 0) { throw 'Experimental build failed' }
 
   $efiSrc = Join-Path $repo "unlock/build/experimental/$StockProfile/GA107M-EXPERIMENTAL-$StockProfile.EFI"
