@@ -19,12 +19,49 @@ static const ASSET_SPEC Specs[]={
  {"gpu-unlock/610.43.03/gsp_boot_desc_ga102.bin",L"ASSETS\\gsp_boot_desc_ga102.bin",84,"cc5a3fc1f4c47f2fe107b1b68f0176d8a448e6dec84b575e5560ccef5262bf15"}
 };
 static VOID LogError(VOID){LogFault=TRUE;if(Gu.armed)Gu.fault=TRUE;}
+/* Overwrite console rows instead of asking firmware to scroll its framebuffer.
+   Reserve the last column and row: neither wrapping nor LF can trigger scroll.
+   The report below still receives the original, unmodified text. */
 VOID GuConsole(const char *Text) {
-  if(!Table || !Table->ConOut || !Table->ConOut->OutputString){LogError();return;}
+  if(!Table || !Table->ConOut || !Table->ConOut->OutputString ||
+     !Table->ConOut->QueryMode || !Table->ConOut->SetCursorPosition ||
+     !Table->ConOut->Mode || Table->ConOut->Mode->Mode<0){LogError();return;}
+  EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *out=Table->ConOut;
+  UINTN columns=0,rows=0;
+  if(EFI_ERROR(out->QueryMode(out,(UINTN)out->Mode->Mode,&columns,&rows)) ||
+     columns<2 || rows<2){LogError();return;}
+  UINTN column=(UINTN)out->Mode->CursorColumn,row=(UINTN)out->Mode->CursorRow;
+  if(column>=columns-1 || row>=rows-1) {
+    row=row>=rows-1?0:(row+1)%(rows-1);column=0;
+    if(EFI_ERROR(out->SetCursorPosition(out,column,row))){LogError();return;}
+  }
   while(*Text) {
+    if(*Text=='\r') {
+      /* Treat CRLF as one newline so tail erasure keeps the visible text. */
+      Text++;if(*Text=='\n')continue;column=0;
+      if(EFI_ERROR(out->SetCursorPosition(out,column,row))){LogError();return;}
+      continue;
+    }
+    if(*Text=='\n' || column==columns-1) {
+      /* Erase the tail of an overwritten row without touching the last column. */
+      while(column<columns-1) {
+        CHAR16 spaces[128];UINTN n=0;
+        while(n<127 && column<columns-1){spaces[n++]=' ';column++;}
+        spaces[n]=0;
+        if(EFI_ERROR(out->OutputString(out,spaces))){LogError();return;}
+      }
+      if(*Text=='\n')Text++;
+      column=0;row=(row+1)%(rows-1);
+      if(EFI_ERROR(out->SetCursorPosition(out,column,row))){LogError();return;}
+      continue;
+    }
     CHAR16 line[128];UINTN n=0;
-    while(*Text && n<126){if(*Text=='\n')line[n++]='\r';line[n++]=(UINT8)*Text++;}
-    line[n]=0;if(EFI_ERROR(Table->ConOut->OutputString(Table->ConOut,line))){LogError();return;}
+    while(*Text && *Text!='\n' && *Text!='\r' && n<127 && column<columns-1) {
+      /* Render controls as spaces; firmware tab handling can otherwise wrap. */
+      UINT8 c=(UINT8)*Text++;line[n++]=(c<32)?' ':c;column++;
+    }
+    line[n]=0;
+    if(EFI_ERROR(out->OutputString(out,line))){LogError();return;}
   }
 }
 VOID GuLogText(const char *Text) {

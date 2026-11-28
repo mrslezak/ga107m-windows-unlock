@@ -14,6 +14,7 @@ try {
   New-Item -ItemType Directory -Path $out -Force | Out-Null
   $flags=@('-std=c11','-O1','-ffunction-sections','-fdata-sections','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-Wno-unused-function','-D_CRT_SECURE_NO_WARNINGS','-Icompat','-I../deps/edk2/MdePkg/Include','-I../deps/edk2/MdePkg/Include/X64')
   $jobs=@(
+    @{Name='console-report';Sources=@('tests/test_console_report.c','format.c');Defines=@()},
     @{Name='adaptive-discovery';Sources=@('tests/test_adaptive_discovery.c','checks.c');Defines=@('-DGU_DISCOVER_NVIDIA','-DGU_PROBE_DECODE')},
     @{Name='adaptive-target';Sources=@('tests/test_adaptive_target.c','checks.c');Defines=@('-D__KERNEL__','-DGU_UEFI_PORT','-DGU_PROFILE_GA104','-DGU_DISCOVER_NVIDIA','-DGU_PROBE_DECODE')},
     @{Name='ga104-config';Sources=@('tests/test_ga104_config.c','checks.c');Defines=@('-DGU_BOARD_ID=0x249c10deU','-DGU_BOARD_SUBSYSTEM=0x22e117aaU','-DGU_GPU_SEGMENT=0U','-DGU_GPU_BUS=3U','-DGU_GPU_DEVICE=0U','-DGU_GPU_FUNCTION=0U')},

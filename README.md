@@ -9,6 +9,12 @@ Quickstart (recommended):
 4. Run the wizard again and choose **Step 2** to build/write final USB.
 5. After Windows boot, set up the SYSTEM hold task (recommended below).
 
+The shared EFI console overwrites rows from the top when its display area fills,
+rather than scrolling the framebuffer. This avoids slow firmware scrolling on
+some laptops. Older screen messages are replaced; the USB report still contains
+every original message, with the same per-message writes and flushes. GPU checks,
+timeouts and transaction protections are unchanged.
+
 ### GA104 RTX 3080 Laptop: same two-step wizard
 
 The probe automatically selects **exactly one NVIDIA display endpoint**;
